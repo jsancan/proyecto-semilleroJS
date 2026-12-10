@@ -10,3 +10,7 @@ folium
 pillow
 numpy
 python-dotenv
+scikit-learn      # lo necesita osmnx.distance.nearest_nodes en grafos sin proyectar
+pandas
+ipython
+pytest

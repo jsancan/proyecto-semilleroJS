@@ -1,0 +1,43 @@
+"""Mapa de salida con folium (lineamientos, sección 9): ruta por calles y paradas numeradas."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import folium
+
+COLORES = {"iglesia": "#7c3aed", "basilica": "#7c3aed", "museo_grande": "#b91c1c",
+           "museo_pequeno": "#ea580c", "plaza": "#15803d", "mercado": "#ca8a04",
+           "panecillo": "#0e7490", "otro": "#6b7280"}
+
+
+def dibujar_itinerario(resultado: dict, ruta_html: str | Path) -> str:
+    """resultado = salida de tools.planificar_itinerario.planificar (contrato B)."""
+    paradas = resultado["paradas"]
+    centro = [paradas[0]["lat"], paradas[0]["lon"]] if paradas else [-0.2199, -78.5121]
+    m = folium.Map(location=centro, zoom_start=16)
+    if resultado.get("ruta_coordenadas"):
+        ini = resultado["ruta_coordenadas"][0]
+        folium.Marker(ini, tooltip=f"Inicio: {resultado.get('punto_inicio', '')} ({resultado.get('hora_inicio', '')})",
+                      icon=folium.Icon(color="black", icon="flag")).add_to(m)
+    for t in resultado.get("tramos", []):
+        if t["modo"] == "taxi":
+            folium.PolyLine(t["coords"], weight=4, color="#0e7490", dash_array="8", tooltip="Taxi (10 min)").add_to(m)
+        else:
+            folium.PolyLine(t["coords"], weight=5, color="#1d4ed8", opacity=0.8).add_to(m)
+    for p in paradas:
+        gmaps = f"https://www.google.com/maps?q={p['lat']},{p['lon']}"
+        popup = (f"<b>{p['orden']}. {p['nombre']}</b><br>{p['inicio_visita']}–{p['salida']}"
+                 f"{' (almuerzo)' if p.get('almuerzo') else ''}<br>Ficha {p['id']} · {p['tipo']} · "
+                 f"USD {p['costo_entrada_usd']:.2f}<br>Horario: {p.get('horario', '')}<br>"
+                 f"<a href='{gmaps}' target='_blank'>Abrir en Google Maps</a>")
+        color = COLORES.get(p["tipo"], "#1d4ed8")
+        folium.Marker(
+            [p["lat"], p["lon"]], tooltip=f"{p['orden']}. {p['nombre']} ({p['inicio_visita']})",
+            popup=folium.Popup(popup, max_width=300),
+            icon=folium.DivIcon(html=(
+                f"<div style='background:{color};color:white;border-radius:50%;width:26px;height:26px;"
+                f"line-height:26px;text-align:center;font-weight:bold;border:2px solid white'>{p['orden']}</div>")),
+        ).add_to(m)
+    Path(ruta_html).parent.mkdir(parents=True, exist_ok=True)
+    m.save(str(ruta_html))
+    return str(ruta_html)

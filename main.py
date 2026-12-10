@@ -59,8 +59,9 @@ def iniciar_sistema():
                     }
                 )
 
+                from agentes.utilidades import extraer_texto
                 mensaje = respuesta["messages"][-1]
-                print(f"\nRuta Patrimonial: {mensaje.content}\n")
+                print(f"\nRuta Patrimonial: {extraer_texto(mensaje.content)}\n")
 
             except Exception as error:
                 print(f"\nError al procesar la consulta: {error}\n")
