@@ -49,5 +49,6 @@ def crear_vectorstore(reiniciar: bool = False):
             vs.delete_collection()
             vs = Chroma(collection_name=COLECCION, embedding_function=embeddings, persist_directory=PERSIST_DIR,
                         collection_metadata={"hnsw:space": "cosine"})
-        vs.add_texts([c["texto"] for c in chunks], metadatas=[c["metadata"] for c in chunks])
+        from embeddings.lotes import agregar_en_lotes
+        agregar_en_lotes(vs, [c["texto"] for c in chunks], [c["metadata"] for c in chunks])
     return vs
