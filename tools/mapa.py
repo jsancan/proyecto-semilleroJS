@@ -14,7 +14,8 @@ def dibujar_itinerario(resultado: dict, ruta_html: str | Path) -> str:
     """resultado = salida de tools.planificar_itinerario.planificar (contrato B)."""
     paradas = resultado["paradas"]
     centro = [paradas[0]["lat"], paradas[0]["lon"]] if paradas else [-0.2199, -78.5121]
-    m = folium.Map(location=centro, zoom_start=16)
+    # CartoDB en vez de OpenStreetMap: OSM bloquea (403) los mapas abiertos desde archivo o srcdoc
+    m = folium.Map(location=centro, zoom_start=16, tiles="cartodbpositron")
     if resultado.get("ruta_coordenadas"):
         ini = resultado["ruta_coordenadas"][0]
         folium.Marker(ini, tooltip=f"Inicio: {resultado.get('punto_inicio', '')} ({resultado.get('hora_inicio', '')})",
