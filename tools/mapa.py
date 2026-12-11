@@ -5,6 +5,9 @@ from pathlib import Path
 
 import folium
 
+TILES_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+TILES_ATTR = "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+
 COLORES = {"iglesia": "#7c3aed", "basilica": "#7c3aed", "museo_grande": "#b91c1c",
            "museo_pequeno": "#ea580c", "plaza": "#15803d", "mercado": "#ca8a04",
            "panecillo": "#0e7490", "otro": "#6b7280"}
@@ -14,8 +17,9 @@ def dibujar_itinerario(resultado: dict, ruta_html: str | Path) -> str:
     """resultado = salida de tools.planificar_itinerario.planificar (contrato B)."""
     paradas = resultado["paradas"]
     centro = [paradas[0]["lat"], paradas[0]["lon"]] if paradas else [-0.2199, -78.5121]
-    # CartoDB en vez de OpenStreetMap: OSM bloquea (403) los mapas abiertos desde archivo o srcdoc
-    m = folium.Map(location=centro, zoom_start=16, tiles="cartodbpositron")
+    # Esri en vez de OpenStreetMap: OSM bloquea (403) los mapas abiertos desde archivo o srcdoc
+    # porque no llevan "Referer", y CartoDB ahora pide API key. Esri World Street Map no pide clave.
+    m = folium.Map(location=centro, zoom_start=16, tiles=TILES_URL, attr=TILES_ATTR)
     if resultado.get("ruta_coordenadas"):
         ini = resultado["ruta_coordenadas"][0]
         folium.Marker(ini, tooltip=f"Inicio: {resultado.get('punto_inicio', '')} ({resultado.get('hora_inicio', '')})",
