@@ -41,3 +41,21 @@ def dibujar_itinerario(resultado: dict, ruta_html: str | Path) -> str:
     Path(ruta_html).parent.mkdir(parents=True, exist_ok=True)
     m.save(str(ruta_html))
     return str(ruta_html)
+
+
+def mostrar_mapa(ruta_html: str | Path | None = None, alto: int = 450):
+    """Muestra el mapa dentro del notebook. Incrusta el contenido del HTML (srcdoc), así
+    funciona aunque el notebook esté en otra carpeta que el archivo (IFrame daba 404)."""
+    import html as _html
+    from IPython.display import HTML
+    if ruta_html is None:
+        from tools.planificar_itinerario import RUTA_MAPA
+        ruta_html = RUTA_MAPA
+    ruta = Path(ruta_html)
+    if not ruta.exists():
+        return HTML(f"<b>No existe {ruta}. Ejecuta primero la celda que calcula el itinerario.</b>")
+    contenido = _html.escape(ruta.read_text(encoding="utf-8"))
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")      # IPython sugiere IFrame, que es justo lo que daba 404
+        return HTML(f'<iframe srcdoc="{contenido}" style="width:100%;height:{alto}px;border:0"></iframe>')
