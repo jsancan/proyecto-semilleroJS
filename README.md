@@ -218,14 +218,26 @@ El repositorio utiliza una estrategia de trabajo colaborativo:
 - Ambas colecciones usan coseno (`hnsw:space = cosine`) y se persisten en `chroma_db/` para no volver a pagar embeddings.
 
 ### `top_k`
-Experimento en `notebooks/02_rag_normativa.ipynb` con 10 preguntas de sección conocida y `k = 1, 2, 3, 5`.
+Experimento en `notebooks/02_rag_normativa.ipynb`: 10 preguntas con la sección correcta conocida. Se mide si esa sección aparece entre los `k` chunks recuperados.
 
-| top_k | Colección | Resultado observado |
-|---|---|---|
-| 1, 2, 3, 5 | normativa | _pegar la tabla del notebook 02 (hit rate y tokens)_ |
-| 5 | lugares | Para buscar por nombre se usan los 2 primeros (margen de ambigüedad 0,03); para recomendar se puntúan los 42 del Centro |
+| top_k | Colección | Hit rate | Tokens de contexto (prom.) |
+|---|---|---|---|
+| 1 | normativa | 10/10 | 80 |
+| 2 | normativa | 10/10 | 166 |
+| **3** | normativa | **10/10** | **245** |
+| 5 | normativa | 10/10 | 421 |
+| 5 | lugares | — | Para buscar por nombre se comparan los 2 primeros (margen de ambigüedad 0,03). Para recomendar se puntúan los 42 lugares del Centro |
 
-Valor por defecto: `TOP_K = 3` en normativa.
+**Conclusión:** con solo 18 secciones bien separadas, ya `k=1` acierta las 10 preguntas. Elegimos `TOP_K = 3` porque cuesta apenas unos 165 tokens más por pregunta (≈ USD 0,00004) y deja margen para preguntas que tocan dos secciones a la vez, por ejemplo "silla de ruedas + qué lugares" (Recomendaciones §6 y Guía §3). Con `k=5` se duplica el contexto sin ganar aciertos.
+
+Respuestas del agente de normativa con `k=3`, todas con su cita:
+
+| Pregunta | Respuesta |
+|---|---|
+| ¿Puedo usar flash dentro de la iglesia? | No, está prohibido (Recomendaciones al Visitante, sección 4) |
+| ¿Cuál es el mejor hotel del centro? | No tengo esa información. |
+| ¿Cuánto paga un estudiante en un museo grande? | La mitad: USD 2,00 (Guía Operativa, sección 4) |
+| Voy en silla de ruedas, ¿qué evito? | La Ronda y las subidas a San Juan (Recomendaciones al Visitante, sección 6) |
 
 ### Prompts
 - System prompt del orquestador (rol, tarea, herramientas, reglas, formato y restricciones): [`agentes/agente_principal.py`](agentes/agente_principal.py).
