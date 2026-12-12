@@ -53,3 +53,14 @@ CAMPOS_RESERVA = [
     "nombre_turista", "fecha", "hora_inicio", "punto_inicio", "num_personas",
     "lugares_en_orden", "duracion_total_min", "costo_total_entradas_usd",
 ]
+
+# Excepciones de costo por lugar (decisión del equipo, ver pruebas/fixtures/candidatos_ejemplo.json):
+# la Catedral se toma como "horario de culto" = gratis (sección 4).
+EXCEPCIONES_COSTO_USD = {"ATR-091": 0.0}
+
+# SUPUESTO (la guía no los nombra): los museos/centros culturales no listados en la
+# sección 3 se tratan como museo pequeño; los teatros son "otro" (sin duración en la guía).
+TIPO_POR_DEFECTO_MUSEO = "museo_pequeno"
+
+# Recomendaciones al Visitante, sección 6 (accesibilidad)
+CALLES_EVITAR_MOVILIDAD = ("calle de la ronda", "morales", "san juan")

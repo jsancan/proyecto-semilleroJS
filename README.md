@@ -210,37 +210,110 @@ El repositorio utiliza una estrategia de trabajo colaborativo:
 
 ---
 
-## 📚 Decisiones de diseño *(completar con resultados reales)*
+## 📚 Decisiones de diseño
 
 ### Chunking
-- **Normativa:** un chunk por sección numerada de cada `.txt`; metadata `archivo`, `seccion`, `titulo` (para citar la sección).
-- **Lugares:** un chunk por ficha; se embebe Nombre + Categoría + Descripción; `lat`, `lon`, `horario`, `mascotas` van en la metadata.
+- **Normativa** (`embeddings/vectorstore_normativa.py`): un chunk por sección numerada de cada `.txt` (18 chunks). Se antepone `[Documento — sección N]` al texto y se guarda `archivo`, `documento`, `seccion` y `titulo` en la metadata para citar.
+- **Lugares** (`embeddings/vectorstore_lugares.py`): un chunk por ficha (117). Se embebe Nombre + Categoría + Parroquia + Descripción. `lat`, `lon`, `horario`, `tipo`, `mascotas` y el horario estructurado (JSON en texto, porque Chroma solo acepta escalares) van en la metadata.
+- Ambas colecciones usan coseno (`hnsw:space = cosine`) y se persisten en `chroma_db/` para no volver a pagar embeddings.
 
 ### `top_k`
-| top_k | Colección | Resultado observado |
-|---|---|---|
-| _por completar_ | | |
-| _por completar_ | | |
+Experimento en `notebooks/02_rag_normativa.ipynb`: 10 preguntas con la sección correcta conocida. Se mide si esa sección aparece entre los `k` chunks recuperados.
+
+| top_k | Colección | Hit rate | Tokens de contexto (prom.) |
+|---|---|---|---|
+| 1 | normativa | 10/10 | 80 |
+| 2 | normativa | 10/10 | 166 |
+| **3** | normativa | **10/10** | **245** |
+| 5 | normativa | 10/10 | 421 |
+| 5 | lugares | — | Para buscar por nombre se comparan los 2 primeros (margen de ambigüedad 0,03). Para recomendar se puntúan los 42 lugares del Centro |
+
+**Conclusión:** con solo 18 secciones bien separadas, ya `k=1` acierta las 10 preguntas. Elegimos `TOP_K = 3` porque cuesta apenas unos 165 tokens más por pregunta (≈ USD 0,00004) y deja margen para preguntas que tocan dos secciones a la vez, por ejemplo "silla de ruedas + qué lugares" (Recomendaciones §6 y Guía §3). Con `k=5` se duplica el contexto sin ganar aciertos.
+
+Respuestas del agente de normativa con `k=3`, todas con su cita:
+
+| Pregunta | Respuesta |
+|---|---|
+| ¿Puedo usar flash dentro de la iglesia? | No, está prohibido (Recomendaciones al Visitante, sección 4) |
+| ¿Cuál es el mejor hotel del centro? | No tengo esa información. |
+| ¿Cuánto paga un estudiante en un museo grande? | La mitad: USD 2,00 (Guía Operativa, sección 4) |
+| Voy en silla de ruedas, ¿qué evito? | La Ronda y las subidas a San Juan (Recomendaciones al Visitante, sección 6) |
 
 ### Prompts
-- System prompt del orquestador: rol, tarea, formato, restricciones. _(enlazar al archivo)_
-- Few Shot para convertir horarios de texto libre a JSON. _(enlazar al archivo)_
+- System prompt del orquestador (rol, tarea, herramientas, reglas, formato y restricciones): [`agentes/agente_principal.py`](agentes/agente_principal.py).
+- Prompt de normativa con "No tengo esa información.": [`agentes/agente_normativa.py`](agentes/agente_normativa.py).
+- Few Shot con salida JSON:
+  - pedido del turista (gustos, tipos a evitar, inicio, fecha, hora, minutos, lugares pedidos, movilidad): `PROMPT_PREFERENCIAS`;
+  - horarios en texto libre a JSON: `PROMPT_HORARIO`.
+
+  Ambos están en [`agentes/agente_lugares.py`](agentes/agente_lugares.py).
+- Placa: [`agentes/agente_multimodal.py`](agentes/agente_multimodal.py).
 
 ### Tokens, modelo y costo
-_Por qué no se envían todas las fichas ni el grafo al LLM (cifras), justificación de `temperature=0` y costo estimado por conversación._
+- Las 117 fichas son unos 55 000 caracteres (≈ 13 800 tokens). Mandarlas en cada turno costaría unos USD 0,0034 por turno y diluiría la atención del modelo.
+- El grafo pesa 9,1 MB (≈ 2,3 M tokens): no cabe en la ventana y el LLM no puede correr Dijkstra. Por eso se usa RAG (unos 200 tokens de normativa por pregunta) y la tool calcula las rutas.
+- `gemini-3.1-flash-lite` con `temperature=0`: es multimodal (lee la placa) y barato (USD 0,25 / 1,50 por 1M de tokens de entrada/salida, precio publicado por Google en mar-2026). La temperatura 0 hace estables el ruteo de tools y el JSON.
+- Costo real medido con `usage_metadata` en el notebook 07:
+  - el primer turno del escenario (recomendar + planificar) usó 8 025 tokens de entrada y 782 de salida, ≈ **USD 0,0032**;
+  - las 10 conversaciones del notebook (escenario, placa, 5 casos de control, ambigüedad e inexistente) costaron **USD 0,0237** en total, ≈ **USD 0,0024 por turno**.
+
+  Una conversación típica de 4–5 turnos cuesta alrededor de **un centavo de dólar**. La mayor parte es entrada: el system prompt, las descripciones de las tools y el historial que la memoria reenvía en cada turno.
 
 ### Fallo de la búsqueda semántica
-_Caso (nombre popular o error de escritura), qué pasó y cómo se mitigó._
+Resultados reales de `notebooks/03_rag_lugares.ipynb`:
+
+| Caso | Solo embeddings | Mitigación | Resultado |
+|---|---|---|---|
+| Negación: "…y no me interesan los teatros" | El Teatro Bolívar sube de 0,632 a **0,700** al embeber la frase completa: la palabra "teatros" lo acerca | El LLM separa `gustos` y `evitar_tipos` (Few Shot) y se filtra por tipo | El teatro queda fuera |
+| Lugar inexistente: "Hotel Plaza Grande" | Salía como **ambiguo** (Plaza Grande o Plaza de Santa Clara) en vez de "no existe" | El LLM verifica los 3 primeros resultados (Few Shot `PROMPT_VERIFICAR`) y responde a cuáles se refiere o a ninguno | **no_encontrado** ✓ |
+| "Museo de Cera" | Salía ambiguo | Misma verificación | El LLM lo asocia al **Museo Alberto Mena Caamaño**, conocido por su escena de 1810 con figuras de cera. Es una coincidencia razonable, pero usa conocimiento general: por eso la demo de "lugar inexistente" usa "Acuario de Quito" |
+| Nombre popular: "la Compañía" | Acertó (0,649) | Alias en `tools/catalogo.py` (no depende del umbral) | ok (alias) |
+| Error de escritura: "Basilca del Boto Nacional" | Acertó (0,713) | `difflib` (umbral 0,88) antes de la semántica | ok (corrección ortográfica) |
+| "San Francisco" | Tres fichas con ese nombre | Se devuelve `ambiguo` y el orquestador pregunta | Convento, Mercado o Museo Fray Pedro Gocial |
+
+**El umbral depende del modelo.** Con `gemini-embedding-2` los gustos del escenario dan similitudes entre **0,618 y 0,757** (mediana 0,661). Los 42 lugares superan el 0,35 de la Guía §5, así que esa regla se cumple pero no filtra nada. Los intereses quedan tan parejos que el optimizador tiende a maximizar el número de visitas. Sí ordenan bien: los 12 primeros son museos coloniales e iglesias. El 0,35 se mantiene porque lo exige la guía, y queda documentado como limitación.
+
+**Horarios con Few Shot:** el LLM convirtió bien **12/12** horarios de la muestra al formato del contrato. Aun así, la tool usa la tabla revisada a mano, para que la demo no dependa del LLM.
 
 ---
 
 ## 🗺️ Algoritmo de rutas
-Orienteering sobre el grafo peatonal: Dijkstra para la matriz de tiempos y selección/orden de visitas con restricciones (horarios, almuerzo 13:00–14:30, máx. 2 museos grandes seguidos, El Panecillo en taxi).
+Orienteering sobre el grafo peatonal (`tools/dijkstra.py`, `tools/orienteering.py`, `tools/planificar_itinerario.py`):
 
-| Método | Interés total | Minutos usados | Tiempo de cómputo |
-|---|---|---|---|
-| Heurística voraz (interés/minuto) | | | |
-| Fuerza bruta (8–10 mejores) | | | |
+1. Cada tramo pesa `longitud / velocidad`: 3,5 km/h en plano y 2,5 km/h en las zonas de pendiente (Guía §2). Las zonas son círculos aproximados porque el grafo no trae altitud.
+2. Se busca el nodo más cercano de cada lugar y se arma la matriz de tiempos con Dijkstra.
+3. Cada secuencia se simula minuto a minuto. Se descarta si un lugar está cerrado a la llegada o cierra antes de terminar la visita (si llega antes de abrir, espera). También se descarta si no hay almuerzo de 45 min en un mercado empezando entre 13:00 y 13:45 (cuando la ventana lo cubre), si hay más de 2 museos grandes seguidos o si se pasa del tiempo. El Panecillo se hace a pie hasta Santo Domingo y en taxi de 10 min (USD 3) de subida y de bajada.
+4. Algoritmos:
+   - **Voraz**: elige en cada paso el mayor interés / minutos extra.
+   - **Fuerza bruta**: DFS sobre los 10 mejores candidatos más los mercados, con poda por reglas y cota superior (*branch & bound*). Tiene un tope de 120 s.
+
+Fixture del equipo (Plaza Grande, 10:00, 240 min, intereses ilustrativos), resultado real del notebook 04:
+
+| Día | Método | Interés total | Minutos usados | Secuencias evaluadas | Tiempo de cómputo |
+|---|---|---|---|---|---|
+| Miércoles | Voraz (interés/minuto) | 3,26 | 225 | — | 0,006 s |
+| Miércoles | Fuerza bruta (10 mejores + mercados) | 3,26 | 225 | 4 517 | 0,75 s |
+| Lunes | Voraz | 3,26 | 225 | — | 0,003 s |
+| Lunes | Fuerza bruta | 3,26 | 225 | 682 | 0,10 s |
+| Sábado | Voraz | 3,26 | 225 | — | 0,004 s |
+| Sábado | Fuerza bruta | 3,26 | 225 | 4 517 | 0,50 s |
+
+Los dos métodos eligen los mismos 5 lugares (Catedral, San Francisco, La Merced, Santo Domingo y almuerzo en el Mercado Central), en distinto orden. Con el fixture, la voraz ya encuentra el óptimo y es unas 100 veces más rápida. El lunes la fuerza bruta evalúa muchas menos secuencias porque 6 museos del fixture están cerrados. Las cuatro iglesias abren el lunes, así que con este fixture el itinerario del lunes no cambia: solo cambian los descartados.
+
+**Con los intereses reales de Gemini** (gustos del escenario, miércoles 10:00, 240 min; notebook 04, última celda):
+
+| Método | Interés total | Lugares | Minutos | Tiempo | Orden |
+|---|---|---|---|---|---|
+| Voraz | 3,30 | 5 | 225 | 0,003 s | Plaza de Santa Clara → Compañía de Jesús → Santo Domingo → Museo Fray Pedro Bedón → Mercado de San Francisco |
+| **Fuerza bruta** | **4,03** | **6** | **240** | 1,9 s | Museo de Arte Colonial → Museo Fray Pedro Gocial → Compañía de Jesús → Santo Domingo → Plaza de Santa Clara → Mercado de San Francisco |
+
+Con los intereses reales, la fuerza bruta logra **un 22 % más de interés** y mete un lugar más, porque aprovecha los 240 minutos completos. La voraz se queda corta porque empieza por la plaza (15 min, la mejor razón interés/minuto) y luego ya no le alcanza para el Museo de Arte Colonial, que es el lugar de mayor interés (0,757). El costo es de unos 2 s frente a milisegundos, aceptable para un turista. Por eso la tool usa la fuerza bruta por defecto.
+
+---|---|---|---|
+| Heurística voraz (interés/minuto) | 3,26 | 225 | < 0,01 s |
+| Fuerza bruta (10 mejores + mercados) | 3,26 | 225 | ≈ 0,08 s (4 517 secuencias) |
+
+_Repetir con los intereses reales de Gemini (notebook 04, última celda). La fuerza bruta nunca da menos interés que la voraz; en las pruebas con intereses más parejos la voraz pierde (por ejemplo, 3,56 contra 3,64)._
 
 ---
 
@@ -283,7 +356,14 @@ Los itinerarios deberán considerar los intereses del visitante, el tiempo dispo
 ---
 
 ## ⚠️ Limitaciones conocidas
-_Completar al final (horarios en texto libre, cobertura del grafo de 1,8 km, dependencia de la API de Gemini, etc.)._
+- **Supuestos de la guía:** los museos y centros culturales que la sección 3 no nombra cuentan como museo pequeño (40 min, USD 3). Los teatros son tipo `otro`, sin duración, y quedan fuera. La Catedral se toma como gratis (horario de culto). El Panecillo no tiene precio de entrada en la guía.
+- **Horarios:** los feriados y el "último ingreso" no se modelan. La Casa del Alabado lunes y martes (solo con reserva) se toma como cerrada.
+- **Almuerzo:** solo en el Mercado Central y el de San Francisco, porque las fichas no tienen restaurantes.
+- **Pendiente:** las zonas son aproximadas. Con movilidad reducida se quitan del grafo La Ronda, Morales y las calles de San Juan, y se excluye la Basílica.
+- **Umbrales:** con `gemini-embedding-2` todas las similitudes caen entre 0,6 y 0,76. El 0,35 de la guía no filtra y `UMBRAL_LUGAR` (0,55) no basta para detectar lugares inexistentes. Por eso la búsqueda por nombre agrega una verificación con el LLM (una llamada extra por búsqueda semántica).
+- **Estado compartido:** el "itinerario anterior" (para explicar qué cambió) es una variable del proceso, no se guarda por `thread_id`.
+- **Fuerza bruta:** crece de forma exponencial; se limita a 10 candidatos y 120 s.
+- **Grafo:** cubre 1,8 km alrededor de la Plaza Grande. Depende de la API de Gemini (capa gratuita con límite por minuto).
 
 ---
 
@@ -294,9 +374,7 @@ _Pegar aquí el enlace (máx. 10 min, con todos los integrantes)._
 
 ## 📌 Estado del proyecto
 
-**En desarrollo.**
-
-Este repositorio contiene la estructura inicial y los componentes que se implementarán progresivamente durante el desarrollo del proyecto.
+**Primera versión integrada y ejecutada con Gemini.** Todos los componentes están implementados. Las pruebas sin API key pasan con `python -m pytest pruebas -q`, y los resultados reales de los notebooks están en este README.
 
 ---
 

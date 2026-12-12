@@ -73,7 +73,7 @@ Campos obligatorios (guía, sección 9), definidos en `tools/reglas_guia.py::CAM
 - Completo → agrega una línea a `registros/registro_itinerarios.txt` y devuelve `{"ok": true, "registrado": true, "codigo": "RP-0001"}`.
 - Salen de B: `lugares_en_orden` (con `llegada`), `duracion_total_min` = `minutos_usados`, `costo_total_entradas_usd`. `nombre_turista` y `num_personas` los pregunta el orquestador.
 
-## Horarios (decisión pendiente de Jair y Carlos)
+## Horarios (decidido en la integración v1)
 Las fichas traen horarios en texto libre y desordenado (`"Lunes a jueves de 9:30 a 18h30, Viernes de 9h30 a 17:30, ..."`, `"Varían dependiendo de la función"`, `None`). Propuesta: convertirlos **una sola vez al indexar** (LLM con Few Shot → JSON) y no en cada consulta.
 
 ```json
@@ -84,6 +84,15 @@ Las fichas traen horarios en texto libre y desordenado (`"Lunes a jueves de 9:30
 Lista vacía = cerrado; `[["00:00","24:00"]]` = 24 horas; `null` en todo el campo = horario desconocido (la tool lo avisa en vez de asumir abierto).
 
 > ⚠️ Chroma solo acepta metadata `str/int/float/bool`: guardar el dict con `json.dumps()` y leerlo con `json.loads()`.
+
+**Implementado:** los 42 lugares del Centro Histórico están en `datos/horarios_centro_historico.json` con este formato, revisados a mano. La tool usa esa tabla. `notebooks/03` mide cuánto acierta el LLM con Few Shot (`PROMPT_HORARIO`). El Few Shot queda como experimento y como respaldo, no como fuente de la tool.
+
+## Cambios de la integración v1
+- **A:** `tipo="otro"` también se usa para teatros. El candidato puede traer solo `{"id","interes"}`: la tool completa lo demás desde `tools/catalogo.py`.
+- **B:** se agregan `dia`, `hora_fin`, `inicio_visita` (hora real de entrada si hubo espera), `taxi_min`, `almuerzo`, `taxi_usd`, `avisos`, `cambios_respecto_al_anterior`, `tramos` (a pie/taxi, para el mapa) y `mapa_html`. Hay motivos nuevos de descarte: `horario desconocido o no programable`, `cerrado en la ventana de tiempo`, `ya hay otro mercado para el almuerzo` y `subida a San Juan (movilidad reducida)`. La **@tool** devuelve B **sin** `ruta_coordenadas` ni `tramos`, que son cientos de puntos que el LLM no necesita; `planificar()` sí los devuelve.
+- **planificar_itinerario** recibe, además de la firma del enunciado, estos parámetros opcionales: `lugares_pedidos`, `movilidad_reducida` y `llueve`.
+- **C:** se aceptan `anio_inicio`, `anio_fin` y `estilo` además de los campos mínimos.
+- **D:** la fuente de los campos es `tools/reglas_guia.py::CAMPOS_RESERVA` (`duracion_total_min`, `costo_total_entradas_usd`). `registrar_itinerario.py` ya no tiene su propia lista.
 
 ## Fixtures para trabajar en paralelo
 | Archivo | Quién lo usa |
