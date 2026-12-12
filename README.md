@@ -282,10 +282,22 @@ Orienteering sobre el grafo peatonal (`tools/dijkstra.py`, `tools/orienteering.p
    - **Voraz**: elige en cada paso el mayor interés / minutos extra.
    - **Fuerza bruta**: DFS sobre los 10 mejores candidatos más los mercados, con poda por reglas y cota superior (*branch & bound*). Tiene un tope de 120 s.
 
-Fixture del equipo (Plaza Grande, 10:00, 240 min, intereses ilustrativos):
+Fixture del equipo (Plaza Grande, 10:00, 240 min, intereses ilustrativos), resultado real del notebook 04:
 
-| Método | Interés total | Minutos usados | Tiempo de cómputo |
-|---|---|---|---|
+| Día | Método | Interés total | Minutos usados | Secuencias evaluadas | Tiempo de cómputo |
+|---|---|---|---|---|---|
+| Miércoles | Voraz (interés/minuto) | 3,26 | 225 | — | 0,006 s |
+| Miércoles | Fuerza bruta (10 mejores + mercados) | 3,26 | 225 | 4 517 | 0,75 s |
+| Lunes | Voraz | 3,26 | 225 | — | 0,003 s |
+| Lunes | Fuerza bruta | 3,26 | 225 | 682 | 0,10 s |
+| Sábado | Voraz | 3,26 | 225 | — | 0,004 s |
+| Sábado | Fuerza bruta | 3,26 | 225 | 4 517 | 0,50 s |
+
+Los dos métodos eligen los mismos 5 lugares (Catedral, San Francisco, La Merced, Santo Domingo y almuerzo en el Mercado Central), en distinto orden. Con el fixture, la voraz ya encuentra el óptimo y es unas 100 veces más rápida. El lunes la fuerza bruta evalúa muchas menos secuencias porque 6 museos del fixture están cerrados. Las cuatro iglesias abren el lunes, así que con este fixture el itinerario del lunes no cambia: solo cambian los descartados.
+
+_Pendiente: la tabla con los intereses reales de Gemini (notebook 04, última celda). En pruebas con intereses parejos la voraz sí pierde (3,56 contra 3,64)._
+
+---|---|---|---|
 | Heurística voraz (interés/minuto) | 3,26 | 225 | < 0,01 s |
 | Fuerza bruta (10 mejores + mercados) | 3,26 | 225 | ≈ 0,08 s (4 517 secuencias) |
 
