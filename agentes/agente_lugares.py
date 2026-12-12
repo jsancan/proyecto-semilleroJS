@@ -70,8 +70,10 @@ def calcular_intereses(gustos: str) -> dict[str, float]:
     return {d.metadata["id"]: round(1 - dist, 4) for d, dist in res}
 
 
-def recomendar(gustos: str, evitar_tipos=(), n: int = 12) -> list[dict]:
-    """Candidatos del contrato A, ordenados por interés, sin los tipos a evitar ni los < 0,35."""
+def recomendar(gustos: str, evitar_tipos=(), n: int = 15) -> list[dict]:
+    """Candidatos del contrato A, ordenados por interés, sin los tipos a evitar ni los < 0,35.
+    Los mercados (almuerzo, Guía §6) se incluyen siempre con su interés real, aunque no estén
+    entre los n primeros; si no, la tool los agregaría con interés 0."""
     evitar = set().union(*(MAPA_EVITAR.get(t, set()) for t in evitar_tipos)) if evitar_tipos else set()
     cat = catalogo_centro()
     out = []
@@ -80,7 +82,9 @@ def recomendar(gustos: str, evitar_tipos=(), n: int = 12) -> list[dict]:
         if c["tipo"] in evitar or s < R.UMBRAL_INTERES:
             continue
         out.append({**c, "interes": s})
-    return out[:n]
+    top = out[:n]
+    top += [c for c in out[n:] if c["tipo"] == "mercado"]
+    return top
 
 
 # ---------------------------------------------------------------------------
