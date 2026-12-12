@@ -265,7 +265,8 @@ Resultados reales de `notebooks/03_rag_lugares.ipynb`:
 | Caso | Solo embeddings | Mitigación | Resultado |
 |---|---|---|---|
 | Negación: "…y no me interesan los teatros" | El Teatro Bolívar sube de 0,632 a **0,700** al embeber la frase completa: la palabra "teatros" lo acerca | El LLM separa `gustos` y `evitar_tipos` (Few Shot) y se filtra por tipo | El teatro queda fuera |
-| Lugar inexistente: "Museo de Cera", "Hotel Plaza Grande" | Salían como **ambiguos** (Museo Alberto Mena Caamaño o Padre Almeida; Plaza Grande o Santa Clara) en vez de "no existe" | El LLM verifica los 3 primeros resultados (Few Shot `PROMPT_VERIFICAR`) y responde a cuáles se refiere o a ninguno | _volver a correr la celda de desambiguación para confirmar_ |
+| Lugar inexistente: "Hotel Plaza Grande" | Salía como **ambiguo** (Plaza Grande o Plaza de Santa Clara) en vez de "no existe" | El LLM verifica los 3 primeros resultados (Few Shot `PROMPT_VERIFICAR`) y responde a cuáles se refiere o a ninguno | **no_encontrado** ✓ |
+| "Museo de Cera" | Salía ambiguo | Misma verificación | El LLM lo asocia al **Museo Alberto Mena Caamaño**, conocido por su escena de 1810 con figuras de cera. Es una coincidencia razonable, pero usa conocimiento general: por eso la demo de "lugar inexistente" usa "Acuario de Quito" |
 | Nombre popular: "la Compañía" | Acertó (0,649) | Alias en `tools/catalogo.py` (no depende del umbral) | ok (alias) |
 | Error de escritura: "Basilca del Boto Nacional" | Acertó (0,713) | `difflib` (umbral 0,88) antes de la semántica | ok (corrección ortográfica) |
 | "San Francisco" | Tres fichas con ese nombre | Se devuelve `ambiguo` y el orquestador pregunta | Convento, Mercado o Museo Fray Pedro Gocial |
