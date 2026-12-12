@@ -253,7 +253,11 @@ Respuestas del agente de normativa con `k=3`, todas con su cita:
 - Las 117 fichas son unos 55 000 caracteres (≈ 13 800 tokens). Mandarlas en cada turno costaría unos USD 0,0034 por turno y diluiría la atención del modelo.
 - El grafo pesa 9,1 MB (≈ 2,3 M tokens): no cabe en la ventana y el LLM no puede correr Dijkstra. Por eso se usa RAG (unos 200 tokens de normativa por pregunta) y la tool calcula las rutas.
 - `gemini-3.1-flash-lite` con `temperature=0`: es multimodal (lee la placa) y barato (USD 0,25 / 1,50 por 1M de tokens de entrada/salida, precio publicado por Google en mar-2026). La temperatura 0 hace estables el ruteo de tools y el JSON.
-- El costo real por turno lo imprime `consultar()` a partir de `usage_metadata` (notebook 07). _Pegar el total del escenario._
+- Costo real medido con `usage_metadata` en el notebook 07:
+  - el primer turno del escenario (recomendar + planificar) usó 8 025 tokens de entrada y 782 de salida, ≈ **USD 0,0032**;
+  - las 10 conversaciones del notebook (escenario, placa, 5 casos de control, ambigüedad e inexistente) costaron **USD 0,0237** en total, ≈ **USD 0,0024 por turno**.
+
+  Una conversación típica de 4–5 turnos cuesta alrededor de **un centavo de dólar**. La mayor parte es entrada: el system prompt, las descripciones de las tools y el historial que la memoria reenvía en cada turno.
 
 ### Fallo de la búsqueda semántica
 Resultados reales de `notebooks/03_rag_lugares.ipynb`:
@@ -369,7 +373,7 @@ _Pegar aquí el enlace (máx. 10 min, con todos los integrantes)._
 
 ## 📌 Estado del proyecto
 
-**Primera versión integrada.** Todos los componentes están implementados. Las pruebas sin API key pasan con `python -m pytest pruebas -q`. Falta ejecutar los notebooks con Gemini real y completar las tablas marcadas en cursiva.
+**Primera versión integrada y ejecutada con Gemini.** Todos los componentes están implementados. Las pruebas sin API key pasan con `python -m pytest pruebas -q`, y los resultados reales de los notebooks están en este README.
 
 ---
 
