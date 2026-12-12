@@ -256,14 +256,19 @@ Respuestas del agente de normativa con `k=3`, todas con su cita:
 - El costo real por turno lo imprime `consultar()` a partir de `usage_metadata` (notebook 07). _Pegar el total del escenario._
 
 ### Fallo de la búsqueda semántica
-| Caso | Qué pasa solo con embeddings | Mitigación |
-|---|---|---|
-| Negación: "no me interesan los teatros" | "teatros" acerca la consulta a los teatros | El LLM separa `gustos` y `evitar_tipos` (Few Shot) y se filtra por tipo |
-| Nombre popular: "la Compañía" | Consulta corta, el vector queda cerca de cualquier cosa | Alias en `tools/catalogo.py` |
-| Error de escritura: "Basilca del Boto Nacional" | Cae en otro lugar | `difflib` (umbral 0,88) antes de la semántica |
-| "San Francisco" | Tres fichas con el mismo nombre | Se devuelve `ambiguo` y el orquestador pregunta |
+Resultados reales de `notebooks/03_rag_lugares.ipynb`:
 
-Las cifras están en `notebooks/03_rag_lugares.ipynb`.
+| Caso | Solo embeddings | Mitigación | Resultado |
+|---|---|---|---|
+| Negación: "…y no me interesan los teatros" | El Teatro Bolívar sube de 0,632 a **0,700** al embeber la frase completa: la palabra "teatros" lo acerca | El LLM separa `gustos` y `evitar_tipos` (Few Shot) y se filtra por tipo | El teatro queda fuera |
+| Lugar inexistente: "Museo de Cera", "Hotel Plaza Grande" | Salían como **ambiguos** (Museo Alberto Mena Caamaño o Padre Almeida; Plaza Grande o Santa Clara) en vez de "no existe" | El LLM verifica los 3 primeros resultados (Few Shot `PROMPT_VERIFICAR`) y responde a cuáles se refiere o a ninguno | _volver a correr la celda de desambiguación para confirmar_ |
+| Nombre popular: "la Compañía" | Acertó (0,649) | Alias en `tools/catalogo.py` (no depende del umbral) | ok (alias) |
+| Error de escritura: "Basilca del Boto Nacional" | Acertó (0,713) | `difflib` (umbral 0,88) antes de la semántica | ok (corrección ortográfica) |
+| "San Francisco" | Tres fichas con ese nombre | Se devuelve `ambiguo` y el orquestador pregunta | Convento, Mercado o Museo Fray Pedro Gocial |
+
+**El umbral depende del modelo.** Con `gemini-embedding-2` los gustos del escenario dan similitudes entre **0,618 y 0,757** (mediana 0,661). Los 42 lugares superan el 0,35 de la Guía §5, así que esa regla se cumple pero no filtra nada. Los intereses quedan tan parejos que el optimizador tiende a maximizar el número de visitas. Sí ordenan bien: los 12 primeros son museos coloniales e iglesias. El 0,35 se mantiene porque lo exige la guía, y queda documentado como limitación.
+
+**Horarios con Few Shot:** el LLM convirtió bien **12/12** horarios de la muestra al formato del contrato. Aun así, la tool usa la tabla revisada a mano, para que la demo no dependa del LLM.
 
 ---
 
@@ -331,7 +336,7 @@ Los itinerarios deberán considerar los intereses del visitante, el tiempo dispo
 - **Horarios:** los feriados y el "último ingreso" no se modelan. La Casa del Alabado lunes y martes (solo con reserva) se toma como cerrada.
 - **Almuerzo:** solo en el Mercado Central y el de San Francisco, porque las fichas no tienen restaurantes.
 - **Pendiente:** las zonas son aproximadas. Con movilidad reducida se quitan del grafo La Ronda, Morales y las calles de San Juan, y se excluye la Basílica.
-- **Umbrales:** el interés (0,35), `UMBRAL_LUGAR` (0,55) y el margen de ambigüedad (0,03) dependen del modelo de embeddings y deben calibrarse con los valores reales.
+- **Umbrales:** con `gemini-embedding-2` todas las similitudes caen entre 0,6 y 0,76. El 0,35 de la guía no filtra y `UMBRAL_LUGAR` (0,55) no basta para detectar lugares inexistentes. Por eso la búsqueda por nombre agrega una verificación con el LLM (una llamada extra por búsqueda semántica).
 - **Estado compartido:** el "itinerario anterior" (para explicar qué cambió) es una variable del proceso, no se guarda por `thread_id`.
 - **Fuerza bruta:** crece de forma exponencial; se limita a 10 candidatos y 120 s.
 - **Grafo:** cubre 1,8 km alrededor de la Plaza Grande. Depende de la API de Gemini (capa gratuita con límite por minuto).

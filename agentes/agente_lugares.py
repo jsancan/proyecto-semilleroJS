@@ -13,8 +13,7 @@ from embeddings.vectorstore_lugares import crear_vectorstore
 from tools import reglas_guia as R
 from tools.catalogo import buscar_lexico, candidato_desde_ficha, catalogo_centro, leer_fichas
 
-UMBRAL_LUGAR = 0.55          # similitud mínima para aceptar un lugar por búsqueda semántica (calibrar)
-MARGEN_AMBIGUEDAD = 0.03     # si los dos primeros están más cerca que esto -> preguntar
+UMBRAL_LUGAR = 0.55          # piso de similitud; con gemini-embedding-2 casi todo lo supera (ver README)
 MAPA_EVITAR = {"museo": {"museo_grande", "museo_pequeno"}, "iglesia": {"iglesia"}, "plaza": {"plaza"},
                "mercado": {"mercado"}, "teatro": {"otro"}, "panecillo": {"panecillo"}, "basilica": {"basilica"}}
 _ESTADO = {"gustos": ""}     # últimos gustos (para dar interés a un lugar agregado después)
@@ -96,15 +95,21 @@ def buscar_lugar_ficha(consulta: str, gustos: str | None = None) -> dict:
     if r["estado"] == "ok":
         ficha, metodo, sim = r["ficha"], r["metodo"], None
     else:
-        res = vectorstore().similarity_search_with_score(consulta, k=2)
-        (d1, s1), (d2, s2) = [(d, 1 - s) for d, s in res]
+        res = [(d, 1 - dist) for d, dist in vectorstore().similarity_search_with_score(consulta, k=3)]
+        (d1, s1) = res[0]
         if s1 < UMBRAL_LUGAR:
             return {"estado": "no_encontrado", "mas_parecido": d1.metadata["nombre"], "similitud": round(s1, 3)}
-        if s1 - s2 < MARGEN_AMBIGUEDAD:
-            return {"estado": "ambiguo", "opciones": [d1.metadata["nombre"], d2.metadata["nombre"]],
-                    "similitudes": [round(s1, 3), round(s2, 3)], "metodo": "semántica"}
+        # Con gemini-embedding-2 todo sale con similitud ~0,6-0,75, así que un umbral no basta para
+        # saber si el lugar existe ("Museo de Cera" salía como ambiguo). El LLM verifica los 3 primeros.
+        veredicto = verificar_coincidencia(consulta, [d.metadata["nombre"] for d, _ in res])
+        if not veredicto:
+            return {"estado": "no_encontrado", "mas_parecido": d1.metadata["nombre"], "similitud": round(s1, 3),
+                    "metodo": "semántica + verificación LLM"}
+        if len(veredicto) > 1:
+            return {"estado": "ambiguo", "opciones": veredicto, "metodo": "semántica + verificación LLM"}
+        d1, s1 = next((d, s) for d, s in res if d.metadata["nombre"] == veredicto[0])
         ficha = next(f for f in leer_fichas() if f["ID"] == d1.metadata["id"])
-        metodo, sim = "semántica", round(s1, 3)
+        metodo, sim = "semántica + verificación LLM", round(s1, 3)
     cand = catalogo_centro().get(ficha["ID"]) or candidato_desde_ficha(ficha)
     cand = {k: v for k, v in cand.items() if k != "horario_estructurado"}
     g = gustos or _ESTADO["gustos"]
@@ -116,6 +121,30 @@ def buscar_lugar_ficha(consulta: str, gustos: str | None = None) -> dict:
     if ficha.get("Parroquia") != "Centro Histórico":
         out["aviso"] = "Está fuera del Centro Histórico: no entra en un itinerario a pie."
     return out
+
+
+PROMPT_VERIFICAR = """Un turista escribió el nombre de un lugar. Decide a cuáles de los CANDIDATOS (fichas
+reales del geoportal) se refiere. Responde SOLO un JSON: {"coincidencias": ["nombre exacto", ...]}.
+- Lista vacía si se refiere a un lugar que NO es ninguno de los candidatos (otro tipo de sitio, otro nombre).
+- Varios nombres solo si la consulta realmente podría ser cualquiera de ellos.
+
+Consulta: "Hotel Plaza Grande" | CANDIDATOS: ["Plaza Grande", "Plaza de Santa Clara"]
+JSON: {"coincidencias": []}
+
+Consulta: "la virgen del cerro" | CANDIDATOS: ["Monumento Virgen de El Panecillo", "Basílica del Voto Nacional"]
+JSON: {"coincidencias": ["Monumento Virgen de El Panecillo"]}
+
+Consulta: "museo de la casa de Sucre" | CANDIDATOS: ["Museo de La Defensa Casa de Sucre", "Museo de La Ciudad"]
+JSON: {"coincidencias": ["Museo de La Defensa Casa de Sucre"]}
+"""
+
+
+def verificar_coincidencia(consulta: str, candidatos: list[str]) -> list[str]:
+    """Few Shot: el LLM dice a cuáles candidatos se refiere la consulta (lista vacía = ninguno)."""
+    from modelos import llm
+    r = leer_json(llm.invoke([{"role": "system", "content": PROMPT_VERIFICAR},
+                              {"role": "user", "content": f'Consulta: "{consulta}" | CANDIDATOS: {json.dumps(candidatos, ensure_ascii=False)}\nJSON:'}]).content)
+    return [c for c in (r.get("coincidencias") or []) if c in candidatos]
 
 
 @tool
