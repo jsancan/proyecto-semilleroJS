@@ -295,7 +295,14 @@ Fixture del equipo (Plaza Grande, 10:00, 240 min, intereses ilustrativos), resul
 
 Los dos métodos eligen los mismos 5 lugares (Catedral, San Francisco, La Merced, Santo Domingo y almuerzo en el Mercado Central), en distinto orden. Con el fixture, la voraz ya encuentra el óptimo y es unas 100 veces más rápida. El lunes la fuerza bruta evalúa muchas menos secuencias porque 6 museos del fixture están cerrados. Las cuatro iglesias abren el lunes, así que con este fixture el itinerario del lunes no cambia: solo cambian los descartados.
 
-_Pendiente: la tabla con los intereses reales de Gemini (notebook 04, última celda). En pruebas con intereses parejos la voraz sí pierde (3,56 contra 3,64)._
+**Con los intereses reales de Gemini** (gustos del escenario, miércoles 10:00, 240 min; notebook 04, última celda):
+
+| Método | Interés total | Lugares | Minutos | Tiempo | Orden |
+|---|---|---|---|---|---|
+| Voraz | 3,30 | 5 | 225 | 0,003 s | Plaza de Santa Clara → Compañía de Jesús → Santo Domingo → Museo Fray Pedro Bedón → Mercado de San Francisco |
+| **Fuerza bruta** | **4,03** | **6** | **240** | 1,9 s | Museo de Arte Colonial → Museo Fray Pedro Gocial → Compañía de Jesús → Santo Domingo → Plaza de Santa Clara → Mercado de San Francisco |
+
+Con los intereses reales, la fuerza bruta logra **un 22 % más de interés** y mete un lugar más, porque aprovecha los 240 minutos completos. La voraz se queda corta porque empieza por la plaza (15 min, la mejor razón interés/minuto) y luego ya no le alcanza para el Museo de Arte Colonial, que es el lugar de mayor interés (0,757). El costo es de unos 2 s frente a milisegundos, aceptable para un turista. Por eso la tool usa la fuerza bruta por defecto.
 
 ---|---|---|---|
 | Heurística voraz (interés/minuto) | 3,26 | 225 | < 0,01 s |
